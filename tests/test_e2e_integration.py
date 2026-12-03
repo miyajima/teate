@@ -51,7 +51,8 @@ class NpmEndToEndTests(unittest.TestCase):
                     "name": "teate-disposable-test",
                     "version": "1.0.0",
                     "private": True,
-                    "dependencies": {"source-map-js": "^1.2.1"},
+                    # Keep npm audit fix within the patch-only repair contract.
+                    "dependencies": {"source-map-js": "~1.2.1"},
                 }
             )
         )
@@ -69,7 +70,7 @@ assert.deepEqual(JSON.parse(map.toString()).sources, ['in.js']);
                 "npm",
                 "install",
                 "source-map-js@1.2.1",
-                "--save-prefix=^",
+                "--save-prefix=~",
                 "--package-lock-only",
                 "--ignore-scripts",
                 "--no-audit",
