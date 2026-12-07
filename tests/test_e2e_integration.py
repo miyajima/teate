@@ -45,16 +45,14 @@ class NpmEndToEndTests(unittest.TestCase):
         app, runtime = root / "app", root / "runtime"
         app.mkdir()
         runtime.mkdir()
-        (app / "package.json").write_text(
-            json.dumps(
-                {
-                    "name": "teate-disposable-test",
-                    "version": "1.0.0",
-                    "private": True,
-                    "dependencies": {"source-map-js": "^1.2.1"},
-                }
-            )
-        )
+        manifest = {
+            "name": "teate-disposable-test",
+            "version": "1.0.0",
+            "private": True,
+            # Match the exact repair target even after newer patches are released.
+            "dependencies": {"source-map-js": ">=1.2.1 <=1.2.3"},
+        }
+        (app / "package.json").write_text(json.dumps(manifest))
         (app / "test.js").write_text("""const assert = require('node:assert/strict');
 const {SourceMapGenerator} = require('source-map-js');
 const map = new SourceMapGenerator({file: 'out.js'});
@@ -64,25 +62,40 @@ assert.deepEqual(JSON.parse(map.toString()).sources, ['in.js']);
         user, global_ = root / "user.npmrc", root / "global.npmrc"
         user.write_text("")
         global_.write_text("")
+        npm_install = [
+            "npm",
+            "install",
+            "--package-lock-only",
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--cache=" + str(root / "cache"),
+            "--registry=https://registry.npmjs.org",
+            "--userconfig=" + str(user),
+            "--globalconfig=" + str(global_),
+        ]
         subprocess.run(
-            [
-                "npm",
-                "install",
-                "source-map-js@1.2.1",
-                "--save-prefix=^",
-                "--package-lock-only",
-                "--ignore-scripts",
-                "--no-audit",
-                "--no-fund",
-                "--cache=" + str(root / "cache"),
-                "--registry=https://registry.npmjs.org",
-                "--userconfig=" + str(user),
-                "--globalconfig=" + str(global_),
-            ],
+            [*npm_install, "source-map-js@1.2.1", "--save-prefix=~"],
             cwd=app,
             check=True,
             timeout=120,
             capture_output=True,
+        )
+        # Restore the bounded declaration, then let npm synchronize lock metadata
+        # while retaining the vulnerable, still-satisfying initial version.
+        (app / "package.json").write_text(json.dumps(manifest))
+        subprocess.run(
+            npm_install,
+            cwd=app,
+            check=True,
+            timeout=120,
+            capture_output=True,
+        )
+        self.assertEqual(
+            json.loads((app / "package-lock.json").read_text())["packages"][
+                "node_modules/source-map-js"
+            ]["version"],
+            "1.2.1",
         )
         if with_git:
             for args in (
